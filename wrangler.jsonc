@@ -4,21 +4,26 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-01-01",
   "observability": { "enabled": true },
-  // Cloudflare Access (Zero Trust) protects the domain; the Worker verifies the
-  // Access JWT it injects. These identify the Access team + application.
+  // Auth is split by host (see src/worker/auth.ts):
+  //   - Production (troop10rwc.org): member sessions. The shared identity service
+  //     at id.troop10rwc.org mints the `__Secure-troop_session` cookie and writes
+  //     to the IDDB (troop10-id) D1 below; this Worker validates the cookie there.
+  //   - PR previews (*.workers.dev): still behind Cloudflare Access (the session
+  //     cookie is scoped to troop10rwc.org and never reaches preview hosts), so
+  //     the CF_ACCESS_* vars below remain in use for the preview path only.
   "vars": {
     "ENVIRONMENT": "production",
+    // Origin of the shared identity service: login/logout + the auth Worker that
+    // issues sessions. Used by the production (session) auth path.
+    "AUTH_ORIGIN": "https://id.troop10rwc.org",
     "CF_ACCESS_TEAM_DOMAIN": "troop10rwc.cloudflareaccess.com",
-    // Shared with patrol-expense: a single Access application protects both
-    // /expenses* and /manage/gearlist* on troop10rwc.org, so the same AUD validates
-    // JWTs for both apps.
-    "CF_ACCESS_AUD": "070c36323eb0321ed17203a1b6997e7489cac583535f93e933a61ba274a02c0b",
-    // A separate Access application protects this Worker's *.workers.dev preview
-    // URLs (the versions produced by `wrangler versions upload` on PR builds).
-    // Same team JWKS, different AUD. The Worker accepts this AUD only on
-    // *.workers.dev hosts; troop10rwc.org accepts only CF_ACCESS_AUD above.
+    // The Access application protecting this Worker's *.workers.dev preview URLs
+    // (the versions produced by `wrangler versions upload` on PR builds). Same
+    // team JWKS as the rest of the troop's Access apps. Only consulted on
+    // *.workers.dev hosts — production no longer uses Access.
     "CF_ACCESS_AUD_PREVIEW": "6d57b4ce6bf0b5bd4bc87e3084403a4fbb0540f23c057b3040764df970b03fda",
-    // Access group name whose members can edit packing-list templates.
+    // Access group name whose members can edit packing-list templates. Only the
+    // preview (Access) path reads it; sessions resolve leader from roster/override.
     "LEADER_GROUP": "leaders"
   },
   // Cloudflare Preview URLs (*.workers.dev) are enabled so PR builds get a
@@ -73,6 +78,17 @@
       "binding": "ROSTER",
       "database_name": "roster-db",
       "database_id": "9657e9c5-3426-4af4-8aaa-706309ad6633",
+      "remote": true
+    },
+    {
+      // Shared identity DB owned by the auth service at id.troop10rwc.org.
+      // Read-only from this app: the production (session) auth path looks up the
+      // `__Secure-troop_session` cookie in `sessions`/`users` here via the kit's
+      // d1SessionLookup. remote:true for the same reason as the DBs above.
+      // Don't write to it or add migrations for it.
+      "binding": "IDDB",
+      "database_name": "troop10-id",
+      "database_id": "d7f3829c-c2a1-4c7e-bad9-8329eedfd257",
       "remote": true
     }
   ]

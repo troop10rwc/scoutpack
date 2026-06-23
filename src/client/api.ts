@@ -1,4 +1,4 @@
-import { BASE_PATH } from "../shared/constants.ts";
+import { AUTH_ORIGIN, BASE_PATH } from "../shared/constants.ts";
 import type {
   ClosetItem,
   ImportPreviewItem,
@@ -18,6 +18,21 @@ import type { EventType } from "../shared/constants.ts";
 
 const API = `${BASE_PATH}/api`;
 
+// A 401 means the auth context lapsed (session expired, signed out elsewhere).
+// On production send the user to the identity service to re-authenticate; on
+// *.workers.dev previews a reload re-triggers the Cloudflare Access challenge.
+function handleUnauthorized(): never {
+  if (window.location.host.endsWith(".workers.dev")) {
+    window.location.reload();
+  } else {
+    window.location.href = `${AUTH_ORIGIN}/login?redirect=${encodeURIComponent(
+      window.location.href,
+    )}`;
+  }
+  // The navigation above unloads the page; throw so callers don't proceed.
+  throw new Error("unauthorized");
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
@@ -27,6 +42,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   if (!res.ok) {
+    if (res.status === 401) handleUnauthorized();
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error((err as { error?: string }).error ?? res.statusText);
   }
@@ -79,6 +95,7 @@ export const api = {
       body: file,
     });
     if (!res.ok) {
+      if (res.status === 401) handleUnauthorized();
       const err = await res.json().catch(() => ({ error: res.statusText }));
       throw new Error((err as { error?: string }).error ?? res.statusText);
     }
