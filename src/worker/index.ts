@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { SESSION_COOKIE_NAME } from "@troop10rwc/worker-kit";
 import { requireAuth, requireLeader, type AuthBindings } from "./auth.ts";
 import type { User } from "../shared/types.ts";
 import { BASE_PATH, EVENT_TYPES, type EventType } from "../shared/constants.ts";
@@ -613,6 +614,20 @@ export default {
       const inner = new URL(url);
       inner.pathname = rel;
       return app.fetch(new Request(inner.toString(), request), env, ctx);
+    }
+
+    // Gate the SPA shell on production. Access used to protect the HTML at the
+    // edge; with sessions it's served by this Worker, so when no session cookie
+    // is present we bounce the user to the identity service to sign in. Preview
+    // hosts (*.workers.dev) are still guarded by Cloudflare Access, and local
+    // dev relies on DEV_AUTH_BYPASS — both skip this. An expired/invalid cookie
+    // (present but not valid) is caught later by the /api 401 → client redirect.
+    if (env.ENVIRONMENT !== "development" && !url.host.endsWith(".workers.dev")) {
+      const hasSession = (request.headers.get("Cookie") ?? "").includes(`${SESSION_COOKIE_NAME}=`);
+      if (!hasSession) {
+        const login = `${env.AUTH_ORIGIN}/login?redirect=${encodeURIComponent(request.url)}`;
+        return Response.redirect(login, 302);
+      }
     }
 
     // In dev Vite expects the /manage/gearlist-prefixed path; in prod the built files

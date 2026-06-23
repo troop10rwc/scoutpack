@@ -2,6 +2,11 @@
 // Everything — assets, API, auth, cookies — lives beneath it.
 export const BASE_PATH = "/manage/gearlist";
 
+// The shared identity service (login/logout + session issuer). On production
+// the client redirects here for sign-in/out; mirrors the Worker's AUTH_ORIGIN
+// var. Preview hosts (*.workers.dev) use Cloudflare Access instead.
+export const AUTH_ORIGIN = "https://id.troop10rwc.org";
+
 export const EVENT_TYPES = [
   "summer_camp",
   "car_camping",

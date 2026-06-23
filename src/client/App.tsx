@@ -8,6 +8,7 @@ import {
   type NavItem,
 } from "@troop10rwc/ui";
 import { api } from "./api.ts";
+import { AUTH_ORIGIN } from "../shared/constants.ts";
 import { navigate, useRoute, type Route } from "./router.ts";
 import { ChromeProvider, type Chrome } from "./chrome.tsx";
 import type { Me, Scout } from "../shared/types.ts";
@@ -54,10 +55,13 @@ function loadSelectedEvents(): SelectedEvent[] {
 // from the kit, so the bar stays identical across the whole back office.
 const APP_ID = "gearlist";
 
-// The whole troop10rwc.org domain (and the *.workers.dev previews) sits behind
-// Cloudflare Access; this host-relative path logs the user out at the edge on
-// any of those hosts. See src/worker/auth.ts.
-const ACCESS_LOGOUT_URL = "/cdn-cgi/access/logout";
+// Logout target depends on the host (see src/worker/auth.ts). On *.workers.dev
+// previews the app is still behind Cloudflare Access, so this host-relative path
+// logs the user out at the edge. On production (troop10rwc.org) auth is a member
+// session, so we send the user to the identity service to clear it.
+const LOGOUT_URL = window.location.host.endsWith(".workers.dev")
+  ? "/cdn-cgi/access/logout"
+  : `${AUTH_ORIGIN}/logout`;
 
 // Grouped sidebar nav (NavGroup[]). "Operations" carries the scout-facing and
 // leader-editing sections; "Roster" the role management. Each remembered event is
@@ -306,7 +310,7 @@ export function App() {
       }}
       isLeader={isLeader}
       appSwitcher={
-        <BackOfficeTopNav active={APP_ID} user={user} logoutUrl={ACCESS_LOGOUT_URL} />
+        <BackOfficeTopNav active={APP_ID} user={user} logoutUrl={LOGOUT_URL} />
       }
       title={chrome?.title ?? DEFAULT_TITLE[route.kind]}
       subtitle={chrome?.subtitle}
