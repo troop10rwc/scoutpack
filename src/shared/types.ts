@@ -306,3 +306,13 @@ export interface UpcomingEvent extends TroopEvent {
     packed: number;
   } | null;
 }
+
+/** One scout with gear still to pack for their next event. Returned by the
+ *  read-only service-binding RPC `getGearToPackForMember` (consumed by the
+ *  dashboard's "What's Next" card). */
+export interface GearToPack {
+  scoutName: string;
+  eventTitle: string;
+  remaining: number; // unpacked items on the next event's list (total - packed)
+  total: number; // total items on that list
+}
