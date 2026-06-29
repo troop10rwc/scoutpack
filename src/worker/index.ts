@@ -1,7 +1,8 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { Hono } from "hono";
 import { SESSION_COOKIE_NAME } from "@troop10rwc/worker-kit";
 import { requireAuth, requireLeader, type AuthBindings } from "./auth.ts";
-import type { User } from "../shared/types.ts";
+import type { GearToPack, User } from "../shared/types.ts";
 import { BASE_PATH, EVENT_TYPES, type EventType } from "../shared/constants.ts";
 import {
   clearEventGearType,
@@ -15,6 +16,7 @@ import {
   createScout,
   ensureAccount,
   ensureDefaultScout,
+  getAccountByEmail,
   listScouts,
 } from "./profiles.ts";
 import {
@@ -602,8 +604,12 @@ api.notFound((c) => c.json(bad("not found"), 404));
 app.route("/api", api);
 
 // Mount handler — strips /manage/gearlist prefix, routes /api to Hono, else SPA.
-export default {
-  async fetch(request: Request, env: Bindings, ctx: ExecutionContext): Promise<Response> {
+// Default export is a WorkerEntrypoint so other Workers can reach read-only RPC
+// methods over a service binding (same pattern as troop-calendar). The HTTP app
+// (Hono /api + session-gated SPA) is unchanged — it's served from `fetch`.
+export default class GearlistWorker extends WorkerEntrypoint<Bindings> {
+  async fetch(request: Request): Promise<Response> {
+    const { env, ctx } = this;
     const url = new URL(request.url);
     if (!url.pathname.startsWith(BASE_PATH)) {
       return new Response("Not found", { status: 404 });
@@ -638,5 +644,41 @@ export default {
     const assetUrl = new URL(url);
     assetUrl.pathname = rel;
     return env.ASSETS.fetch(new Request(assetUrl.toString(), request));
-  },
-};
+  }
+
+  /**
+   * Read-only RPC: for each of the member's scouts, the next upcoming event that
+   * still has unpacked gear. Resolves email → account (without creating one) →
+   * scouts, then reuses `listUpcoming` + `attachPackingStats` so the figures
+   * match the app's own packing-list view. Returns `[]` when the member has no
+   * account, no scouts, or nothing left to pack.
+   */
+  async getGearToPackForMember(email: string): Promise<GearToPack[]> {
+    const e = (email ?? "").trim();
+    if (!e) return [];
+    const accountId = await getAccountByEmail(this.env.DB, e);
+    if (!accountId) return [];
+    const scouts = await listScouts(this.env.DB, accountId);
+    if (!scouts.length) return [];
+
+    // Upcoming events, soonest-first (listUpcoming orders by start_date ASC).
+    const upcoming = await listUpcoming(this.env.EVENTS, this.env.DB);
+    if (!upcoming.length) return [];
+
+    const out: GearToPack[] = [];
+    for (const scout of scouts) {
+      const withStats = await attachPackingStats(this.env.DB, scout.id, upcoming);
+      // The soonest event that has a list with unpacked items.
+      const next = withStats.find((ev) => ev.packing != null && ev.packing.total - ev.packing.packed > 0);
+      if (next?.packing) {
+        out.push({
+          scoutName: scout.display_name,
+          eventTitle: next.name,
+          remaining: next.packing.total - next.packing.packed,
+          total: next.packing.total,
+        });
+      }
+    }
+    return out;
+  }
+}

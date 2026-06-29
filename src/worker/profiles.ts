@@ -15,6 +15,17 @@ export async function ensureAccount(db: D1Database, email: string): Promise<stri
   return id;
 }
 
+// Read-only account lookup by email — never creates a row. Used by the
+// service-binding RPC (the dashboard's "What's Next" card), which must not
+// mutate state for callers who have never opened the app.
+export async function getAccountByEmail(db: D1Database, email: string): Promise<string | null> {
+  const row = await db
+    .prepare(`SELECT id FROM accounts WHERE email = ?`)
+    .bind(email)
+    .first<{ id: string }>();
+  return row?.id ?? null;
+}
+
 // First-login convenience: if an account has no scouts yet, create a default
 // one. Parents can rename/add more later.
 export async function ensureDefaultScout(
