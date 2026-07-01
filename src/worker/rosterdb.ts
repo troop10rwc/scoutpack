@@ -90,6 +90,59 @@ export async function getAllRosterPositions(
   return map;
 }
 
+// The youth member's patrol (e.g. "Churro"), if any. Adults have no patrol —
+// this always returns null for them. Matched the same way as positions: any
+// entry in the youth member's `emails` JSON array.
+export async function getRosterPatrol(
+  roster: D1Database,
+  email: string,
+): Promise<string | null> {
+  const e = email.trim().toLowerCase();
+  if (!e) return null;
+  const row = await roster
+    .prepare(
+      `SELECT ym.patrol AS patrol
+         FROM youth_members ym, json_each(ym.emails) je
+        WHERE lower(je.value) = ?`,
+    )
+    .bind(e)
+    .first<{ patrol: string | null }>();
+  return row?.patrol ?? null;
+}
+
+// All known youth roster emails -> patrol, for the roster overview. Keyed by
+// lowercased email. Adults never appear (they have no patrol).
+export async function getAllRosterPatrols(
+  roster: D1Database,
+): Promise<Map<string, string | null>> {
+  const { results } = await roster
+    .prepare(
+      `SELECT lower(je.value) AS email, ym.patrol AS patrol
+         FROM youth_members ym, json_each(ym.emails) je
+        WHERE trim(je.value) != ''`,
+    )
+    .all<{ email: string; patrol: string | null }>();
+  const map = new Map<string, string | null>();
+  for (const r of results ?? []) {
+    if (!map.has(r.email)) map.set(r.email, r.patrol);
+  }
+  return map;
+}
+
+// Every distinct, non-empty patrol name in the roster, sorted. Used to
+// populate the patrol selector for leaders/ASMs (who can view any patrol).
+export async function listKnownPatrols(roster: D1Database): Promise<string[]> {
+  const { results } = await roster
+    .prepare(
+      `SELECT DISTINCT patrol
+         FROM youth_members
+        WHERE patrol IS NOT NULL AND trim(patrol) != ''
+        ORDER BY patrol`,
+    )
+    .all<{ patrol: string }>();
+  return (results ?? []).map((r) => r.patrol);
+}
+
 // All known roster emails -> full name ("First Last"), for the roster overview.
 // Keyed by lowercased email. When an email appears on multiple records the first
 // non-empty name wins. Members with no email are skipped (they can't log in).

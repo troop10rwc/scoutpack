@@ -8,6 +8,9 @@ import { useEffect, useState } from "react";
 //   #/templates         leader-only template editor
 //   #/recommended       leader-only recommended-gear catalog editor
 //   #/roster            leader-only roster / role editor
+//   #/patrol-gear       patrol's shared kit (scout: own patrol; leader: any)
+//   #/kit-inventory     leader-only kit catalog (brand/SKU/vendor)
+//   #/quartermaster     leader-only cross-patrol kit rollup
 
 export type Route =
   | { kind: "dashboard" }
@@ -16,7 +19,10 @@ export type Route =
   | { kind: "event"; eventId: string }
   | { kind: "templates" }
   | { kind: "recommended" }
-  | { kind: "roster" };
+  | { kind: "roster" }
+  | { kind: "patrol_gear" }
+  | { kind: "kit_inventory" }
+  | { kind: "quartermaster" };
 
 function parse(hash: string): Route {
   const path = hash.replace(/^#/, "") || "/";
@@ -26,6 +32,9 @@ function parse(hash: string): Route {
   if (path === "/templates") return { kind: "templates" };
   if (path === "/recommended") return { kind: "recommended" };
   if (path === "/roster") return { kind: "roster" };
+  if (path === "/patrol-gear") return { kind: "patrol_gear" };
+  if (path === "/kit-inventory") return { kind: "kit_inventory" };
+  if (path === "/quartermaster") return { kind: "quartermaster" };
   const m = /^\/event\/([^/]+)/.exec(path);
   if (m) return { kind: "event", eventId: decodeURIComponent(m[1]) };
   return { kind: "dashboard" };

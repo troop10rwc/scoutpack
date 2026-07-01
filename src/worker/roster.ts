@@ -2,7 +2,9 @@ import type { Position, Role, RosterMember, User } from "../shared/types.ts";
 import { LEADER_POSITIONS, POSITIONS } from "../shared/types.ts";
 import {
   getAllRosterNames,
+  getAllRosterPatrols,
   getAllRosterPositions,
+  getRosterPatrol,
   getRosterPositions,
   hasLeaderPosition,
 } from "./rosterdb.ts";
@@ -61,9 +63,10 @@ export async function resolveUser(
   base: { email: string; name: string },
   inLeaderGroup: boolean,
 ): Promise<User> {
-  const [override, rosterPositions] = await Promise.all([
+  const [override, rosterPositions, patrol] = await Promise.all([
     getOverride(db, base.email),
     getRosterPositions(roster, base.email),
+    getRosterPatrol(roster, base.email),
   ]);
   return {
     email: base.email,
@@ -71,6 +74,7 @@ export async function resolveUser(
     role: resolveRole(override, rosterPositions, inLeaderGroup),
     override,
     rosterPositions,
+    patrol,
   };
 }
 
@@ -82,7 +86,7 @@ export async function listRoster(
   db: D1Database,
   roster: D1Database,
 ): Promise<RosterMember[]> {
-  const [{ results }, rosterMap, nameMap] = await Promise.all([
+  const [{ results }, rosterMap, nameMap, patrolMap] = await Promise.all([
     db
       .prepare(
         // member_roles emails are always lowercased; account emails come from
@@ -105,6 +109,7 @@ export async function listRoster(
       }>(),
     getAllRosterPositions(roster),
     getAllRosterNames(roster),
+    getAllRosterPatrols(roster),
   ]);
 
   const byEmail = new Map<string, RosterMember>();
@@ -115,6 +120,7 @@ export async function listRoster(
       name: nameMap.get(r.email) ?? "",
       override: r.override,
       rosterPositions,
+      patrol: patrolMap.get(r.email) ?? null,
       role: resolveRole(r.override, rosterPositions, false),
       updated_by: r.updated_by,
       updated_at: r.updated_at,
@@ -128,6 +134,7 @@ export async function listRoster(
       name: nameMap.get(email) ?? "",
       override: null,
       rosterPositions,
+      patrol: patrolMap.get(email) ?? null,
       role: resolveRole(null, rosterPositions, false),
       updated_by: null,
       updated_at: null,

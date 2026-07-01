@@ -19,6 +19,9 @@ import { EventDetail } from "./pages/EventDetail.tsx";
 import { Templates } from "./pages/Templates.tsx";
 import { RecommendedGear } from "./pages/RecommendedGear.tsx";
 import { Roster } from "./pages/Roster.tsx";
+import { PatrolGear } from "./pages/PatrolGear.tsx";
+import { KitInventory } from "./pages/KitInventory.tsx";
+import { Quartermaster } from "./pages/Quartermaster.tsx";
 
 const ACTIVE_SCOUT_KEY = "scoutpack.activeScoutId";
 const SELECTED_EVENTS_KEY = "scoutpack.selectedEvents";
@@ -79,6 +82,14 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Kit",
+    items: [
+      { id: "patrol_gear", label: "Patrol Gear", icon: "⛺" },
+      { id: "kit_inventory", label: "Kit Inventory", icon: "▤", leaderOnly: true },
+      { id: "quartermaster", label: "Quartermaster", icon: "☆", leaderOnly: true },
+    ],
+  },
+  {
     label: "Roster",
     items: [{ id: "roster", label: "Roster", icon: "◉", leaderOnly: true }],
   },
@@ -94,6 +105,9 @@ const ROUTE_TO_NAV: Record<Route["kind"], string> = {
   templates: "templates",
   recommended: "recommended",
   roster: "roster",
+  patrol_gear: "patrol_gear",
+  kit_inventory: "kit_inventory",
+  quartermaster: "quartermaster",
 };
 
 const NAV_TO_PATH: Record<string, string> = {
@@ -103,6 +117,9 @@ const NAV_TO_PATH: Record<string, string> = {
   templates: "/templates",
   recommended: "/recommended",
   roster: "/roster",
+  patrol_gear: "/patrol-gear",
+  kit_inventory: "/kit-inventory",
+  quartermaster: "/quartermaster",
 };
 
 const eventNavId = (id: string) => `event:${id}`;
@@ -116,6 +133,9 @@ const DEFAULT_TITLE: Record<Route["kind"], string> = {
   templates: "Templates",
   recommended: "Recommended Gear",
   roster: "Roster & Roles",
+  patrol_gear: "Patrol Gear",
+  kit_inventory: "Kit Inventory",
+  quartermaster: "Quartermaster",
 };
 
 export function App() {
@@ -358,6 +378,12 @@ function Page({
       return isLeader ? <RecommendedGear /> : <LeadersOnly />;
     case "roster":
       return isLeader ? <Roster meEmail={me.email} /> : <LeadersOnly />;
+    case "patrol_gear":
+      return <PatrolGear isLeader={isLeader} ownPatrol={me.patrol} />;
+    case "kit_inventory":
+      return isLeader ? <KitInventory /> : <LeadersOnly />;
+    case "quartermaster":
+      return isLeader ? <Quartermaster /> : <LeadersOnly />;
   }
 }
 

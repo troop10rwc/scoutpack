@@ -2,6 +2,9 @@ import { AUTH_ORIGIN, BASE_PATH } from "../shared/constants.ts";
 import type {
   ClosetItem,
   ImportPreviewItem,
+  KitCondition,
+  KitItem,
+  KitStatusRow,
   LeaderEventRow,
   Me,
   PackingItemView,
@@ -239,7 +242,40 @@ export const api = {
     request<{ ok: boolean }>(`/scouts/${scoutId}/wishlist/${itemId}`, { method: "DELETE" }),
   fulfillWishlist: (scoutId: string, itemId: string) =>
     request<ClosetItem>(`/scouts/${scoutId}/wishlist/${itemId}/fulfill`, { method: "POST" }),
+
+  // Patrols (read-only — source of truth is roster-db) and kit inventory.
+  listPatrols: () => request<string[]>(`/patrols`),
+  listKitItems: () => request<KitItem[]>(`/kit-items`),
+  createKitItem: (body: KitItemInput) =>
+    request<KitItem>(`/kit-items`, { method: "POST", body: JSON.stringify(body) }),
+  updateKitItem: (itemId: string, body: Partial<KitItemInput>) =>
+    request<KitItem>(`/kit-items/${itemId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteKitItem: (itemId: string) =>
+    request<{ ok: boolean }>(`/kit-items/${itemId}`, { method: "DELETE" }),
+  patrolKitStatus: (patrol: string) =>
+    request<KitStatusRow[]>(`/patrols/${encodeURIComponent(patrol)}/kit-status`),
+  setPatrolKitStock: (
+    patrol: string,
+    itemId: string,
+    body: { quantity?: number; condition?: KitCondition; notes?: string | null },
+  ) =>
+    request<KitStatusRow>(
+      `/patrols/${encodeURIComponent(patrol)}/kit-items/${itemId}/stock`,
+      { method: "PUT", body: JSON.stringify(body) },
+    ),
+  quartermasterKitStatus: () => request<KitStatusRow[]>(`/quartermaster/kit-status`),
 };
+
+export interface KitItemInput {
+  name: string;
+  description?: string | null;
+  brand?: string | null;
+  sku?: string | null;
+  vendor?: string | null;
+  reorder_url?: string | null;
+  category: string;
+  is_consumable?: boolean;
+}
 
 // One buy option in the editor payload.
 export interface BuyOptionInput {
