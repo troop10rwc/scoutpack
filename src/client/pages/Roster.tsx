@@ -98,6 +98,7 @@ export function Roster({ meEmail }: { meEmail: string }) {
             name: existing?.name ?? "",
             override: newPosition,
             rosterPositions: existing?.rosterPositions ?? [],
+            patrol: existing?.patrol ?? null,
             role: newPosition !== "scout" ? "leader" : "scout",
             updated_by: meEmail,
             updated_at: new Date().toISOString(),
@@ -127,6 +128,11 @@ export function Roster({ meEmail }: { meEmail: string }) {
           {m.name && <span className="t10-sub sp-member__email">{m.email}</span>}
         </span>
       ),
+    },
+    {
+      key: "patrol",
+      header: "Patrol",
+      render: (m) => m.patrol ?? <span className="t10-sub">—</span>,
     },
     {
       key: "rosterPositions",

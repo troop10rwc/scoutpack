@@ -25,6 +25,18 @@ import {
   requireRoleManager,
   setOverride,
 } from "./roster.ts";
+import { getRosterPatrol, listKnownPatrols } from "./rosterdb.ts";
+import {
+  createKitItem,
+  deleteKitItem,
+  listKitItems,
+  listKitStatus,
+  listPatrolKitStatus,
+  setPatrolStock,
+  updateKitItem,
+  type KitItemInput,
+  type PatrolKitStockInput,
+} from "./kit.ts";
 import {
   addPackingListItem,
   attachPackingStats,
@@ -102,6 +114,7 @@ api.get("/me", async (c) => {
     role: u.role,
     override: u.override,
     rosterPositions: u.rosterPositions,
+    patrol: u.patrol,
     scouts,
   });
 });
@@ -597,6 +610,102 @@ api.post("/scouts/:scoutId/wishlist/:itemId/fulfill", async (c) => {
   await assertScoutOwned(c.env.DB, c.get("accountId"), scoutId);
   const closetItem = await fulfillWishlistItem(c.env.DB, scoutId, c.req.param("itemId"));
   return closetItem ? c.json(closetItem, 201) : c.json(bad("item not found"), 404);
+});
+
+// ---- patrols / kit inventory ----
+
+// Every patrol name known to the roster (source of truth is roster-db;
+// scoutpack never writes patrol assignment). Any authenticated user.
+api.get("/patrols", async (c) => {
+  return c.json(await listKnownPatrols(c.env.ROSTER));
+});
+
+api.get("/kit-items", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  return c.json(await listKitItems(c.env.DB));
+});
+
+api.post("/kit-items", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  const body = await c.req.json<Partial<KitItemInput>>();
+  if (!body.name?.trim() || !body.category?.trim())
+    return c.json(bad("name and category are required"), 400);
+  const item = await createKitItem(c.env.DB, body as KitItemInput);
+  return c.json(item, 201);
+});
+
+api.patch("/kit-items/:itemId", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  const body = await c.req.json<Partial<KitItemInput>>();
+  const item = await updateKitItem(c.env.DB, c.req.param("itemId"), body);
+  return item ? c.json(item) : c.json(bad("not found"), 404);
+});
+
+api.delete("/kit-items/:itemId", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  const ok = await deleteKitItem(c.env.DB, c.req.param("itemId"));
+  return ok ? c.json({ ok: true }) : c.json(bad("not found"), 404);
+});
+
+// A patrol's kit status (every catalog item + this patrol's stock/condition).
+// Leaders/ASMs may view any patrol; a scout may only view their own.
+api.get("/patrols/:patrol/kit-status", async (c) => {
+  const patrol = c.req.param("patrol");
+  const user = c.get("user");
+  if (user.role !== "leader") {
+    const own = await getRosterPatrol(c.env.ROSTER, user.email);
+    if (!own || own !== patrol) return c.json(bad("forbidden"), 403);
+  }
+  return c.json(await listPatrolKitStatus(c.env.DB, patrol));
+});
+
+api.put("/patrols/:patrol/kit-items/:itemId/stock", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  const body = await c.req.json<PatrolKitStockInput>();
+  const row = await setPatrolStock(
+    c.env.DB,
+    c.req.param("patrol"),
+    c.req.param("itemId"),
+    body,
+    c.get("user").email,
+  );
+  return row ? c.json(row) : c.json(bad("kit item not found"), 404);
+});
+
+// Cross-patrol rollup for the quartermaster dashboard.
+api.get("/quartermaster/kit-status", async (c) => {
+  try {
+    requireLeader(c);
+  } catch (e) {
+    const { body, status } = handleError(e);
+    return c.json(body, status as 403);
+  }
+  return c.json(await listKitStatus(c.env.DB, c.env.ROSTER));
 });
 
 api.notFound((c) => c.json(bad("not found"), 404));

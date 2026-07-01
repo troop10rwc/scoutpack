@@ -56,6 +56,9 @@ export interface User extends KitIdentity {
   override: Position | null;
   // Raw BSA titles from the roster DB for this member (empty if not on roster).
   rosterPositions: string[];
+  // Patrol name from roster-db (youth_members.patrol), null for adults/unassigned.
+  // Read-only here — patrol is edited in the separate roster app, not scoutpack.
+  patrol: string | null;
 }
 
 // A row in the roster-management UI: one known member, their roster-derived
@@ -65,6 +68,7 @@ export interface RosterMember {
   name: string;                // full name from roster-db ("" if not on roster)
   override: Position | null;   // explicit member_roles override (null => none)
   rosterPositions: string[];   // BSA titles from roster-db
+  patrol: string | null;       // roster-db patrol, read-only display
   role: Role;                  // effective capability after all layers
   updated_by: string | null;
   updated_at: string | null;
@@ -83,6 +87,7 @@ export interface Me {
   role: Role;
   override: Position | null;
   rosterPositions: string[];
+  patrol: string | null;
   scouts: Scout[];
 }
 
@@ -295,6 +300,54 @@ export interface LeaderEventRow {
   calendar_type: string;            // raw value from calendar-db
   gear_type: EventType | null;      // effective: override > heuristic > null
   override_set: boolean;            // true when leader explicitly tagged
+}
+
+// ---------- kit inventory (troop/patrol-owned gear) ----------
+
+// A trackable, reorderable catalog item (stove, tent, first-aid kit, soap, …).
+// Not scout-owned — see ClosetItem for that. `patrol` in PatrolKitStock below
+// is free text matching roster-db's youth_members.patrol; there is no local
+// patrols table.
+export interface KitItem {
+  id: string;
+  name: string;
+  description: string | null;
+  brand: string | null;
+  sku: string | null;
+  vendor: string | null;
+  reorder_url: string | null;
+  category: string;
+  is_consumable: 0 | 1;
+  match_key: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type KitCondition = "ok" | "damaged" | "missing";
+
+export interface PatrolKitStock {
+  id: string;
+  patrol: string;
+  kit_item_id: string;
+  quantity: number;
+  condition: KitCondition;
+  notes: string | null;
+  updated_by: string;
+  updated_at: string;
+}
+
+// One row per patrol x kit item (an item with no stock row reads as quantity
+// 0 / condition "missing", so shortfalls are visible without every patrol
+// having to be pre-provisioned). The shape both the Patrol Gear page and the
+// Quartermaster rollup consume.
+export interface KitStatusRow {
+  patrol: string;
+  kit_item: KitItem;
+  quantity: number;
+  condition: KitCondition;
+  notes: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
 }
 
 export interface UpcomingEvent extends TroopEvent {
